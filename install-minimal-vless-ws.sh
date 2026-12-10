@@ -26,6 +26,7 @@ readonly SYSCTL_FILE="/etc/sysctl.d/99-vps-opt.conf"
 readonly XUI_DB="/etc/x-ui/x-ui.db"
 readonly XUI_BIN="/usr/local/x-ui/x-ui"
 readonly INBOUND_PORT=443
+readonly DEFAULT_PANEL_PORT=64321
 readonly WS_PATH="/"
 readonly INSTALL_SH_URL="https://raw.githubusercontent.com/MHSanaei/3x-ui/master/install.sh"
 readonly XUI_RELEASE_REPO="MHSanaei/3x-ui"
@@ -1830,17 +1831,14 @@ main() {
   # REMARK is resolved interactively later, right before creating the VLESS inbound
   remark=""
 
-  panel_port="${PANEL_PORT:-}"
-  if [[ -z "$panel_port" ]]; then
-    panel_port=$(shuf -i 20000-62000 -n 1 2>/dev/null || echo $((20000 + RANDOM % 40000)))
+  # Default panel port is fixed 64321. PANEL_PORT overrides it.
+  # Do not fall back to a random port if this one is busy.
+  panel_port="${PANEL_PORT:-$DEFAULT_PANEL_PORT}"
+  if port_in_use "$panel_port"; then
+    err "Panel port ${panel_port} is already in use."
+    who_holds_port "$panel_port" >&2 || true
+    die "Free TCP ${panel_port}, or set PANEL_PORT to another port and re-run."
   fi
-  # Ensure panel port free
-  local tries=0
-  while port_in_use "$panel_port"; do
-    tries=$((tries + 1))
-    [[ $tries -lt 20 ]] || die "Could not find a free panel port"
-    panel_port=$(shuf -i 20000-62000 -n 1 2>/dev/null || echo $((20000 + RANDOM % 40000)))
-  done
 
   panel_user="${PANEL_USER:-$(gen_hex 10)}"
   panel_pass="${PANEL_PASS:-$(gen_alnum 14)}"
@@ -1855,16 +1853,15 @@ main() {
   apply_sysctl
   install_3xui "$panel_user" "$panel_pass" "$panel_port" "$web_base" "$server_ip"
 
-  # Re-read actual settings from panel (install may normalize path/port)
-  local shown_port shown_path
-  shown_port=$("$XUI_BIN" setting -show true 2>/dev/null | grep -Eo 'port: .+' | awk '{print $2}' | tr -d '[:space:]' || true)
+  # Re-read path only. Keep the chosen panel port (default 64321) and write it
+  # back, so the official installer cannot replace it with another port.
+  local shown_path
   shown_path=$("$XUI_BIN" setting -show true 2>/dev/null | grep -Eo 'webBasePath: .+' | awk '{print $2}' | tr -d '[:space:]' || true)
-  [[ -n "${shown_port:-}" ]] && panel_port="$shown_port"
   if [[ -n "${shown_path:-}" ]]; then
     web_base="${shown_path#/}"; web_base="${web_base%/}"
   fi
 
-  # Ensure credentials match what we want (in case upgrade path skipped defaults)
+  # Ensure credentials and panel port match what we chose
   "$XUI_BIN" setting -username "$panel_user" -password "$panel_pass" -port "$panel_port" -webBasePath "$web_base" >/dev/null 2>&1 || true
   systemctl restart x-ui
   sleep 2
