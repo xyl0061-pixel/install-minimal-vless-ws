@@ -4,7 +4,7 @@ One-shot installer for **xy l Minimal node mode**:
 
 - Latest **MHSanaei 3x-ui** panel (full stack: systemd service, SQLite, xray managed by panel)
 - **Single inbound only**: VLESS + WebSocket, `security=none`, listen **443**, path `/`
-- Random panel port + `webBasePath` + strong panel user/password
+- Default panel port **64321** (override with `PANEL_PORT`) + random `webBasePath` + strong panel user/password
 - Module01-style **BBR + FQ + 64MB** TCP buffers — **only when the running kernel supports them** (live-verified; otherwise skipped, install continues)
 - Opens firewall for **443** + panel port (ufw / firewalld / iptables; continues if none)
 - **No domain, no TLS/REALITY/HY2, no nginx, no subscription :2096**
@@ -57,7 +57,7 @@ When the installer reaches **creating the VLESS inbound** (after the panel is up
 | Env | Meaning |
 |-----|---------|
 | `REMARK` | Inbound remark / `#fragment` in vless link. If unset: interactive prompt on TTY, else hostname. |
-| `PANEL_PORT` | Fixed panel port (default: random 20000–62000) |
+| `PANEL_PORT` | Panel port (default: **64321**) |
 | `PANEL_USER` / `PANEL_PASS` | Fixed panel credentials (default: random) |
 | `WEB_BASE_PATH` | Panel path without required slashes (default: random 16 hex) |
 | `UUID` | Client UUID (default: `uuidgen` / python) |
